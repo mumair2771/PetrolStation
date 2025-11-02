@@ -1,0 +1,719 @@
+// Petrol Station Management System - Prisma Schema
+// Pakistan Market - Internal Use
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ORGANIZATIONS & STATIONS
+// ============================================================================
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  ownerUserId String @map("owner_user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  stations  Station[]
+  users     User[]
+  fuelTypes FuelType[]
+  suppliers Supplier[]
+
+  @@map("organizations")
+}
+
+model Station {
+  id             String       @id @default(uuid())
+  organizationId String       @map("organization_id")
+  name           String
+  address        String?
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  
+  users                  User[]
+  storageTanks           StorageTank[]
+  pumps                  Pump[]
+  nozzles                Nozzle[]
+  fuelPurchases          FuelPurchase[]
+  salesTransactions      SalesTransaction[]
+  dailyDipReadings       DailyDipReading[]
+  stockLedger            StockLedger[]
+  expenses               Expense[]
+  shifts                 Shift[]
+  fuelPrices             FuelPrice[]
+  licenses               License[]
+  pumpCalibrations       PumpCalibration[]
+  notifications          Notification[]
+  files                  File[]
+  settings               StationSettings?
+  nozzleMeterSnapshots   NozzleMeterSnapshot[]
+  tankCalibrationPoints  TankCalibrationPoint[]
+  nozzleDispensingLogs   NozzleDispensingLog[]
+
+  @@map("stations")
+}
+
+// ============================================================================
+// USERS & AUTH
+// ============================================================================
+
+enum UserRole {
+  OWNER
+  MANAGER
+  OPERATOR
+  ACCOUNTANT
+}
+
+model User {
+  id              String    @id @default(uuid())
+  organizationId  String    @map("organization_id")
+  stationId       String?   @map("station_id")
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  fullName        String    @map("full_name")
+  phoneNumber     String?   @map("phone_number")
+  role            UserRole
+  isActive        Boolean   @default(true) @map("is_active")
+  lastLogin       DateTime? @map("last_login")
+  profileImageUrl String?   @map("profile_image_url")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  station      Station?     @relation(fields: [stationId], references: [id])
+
+  @@map("users")
+}
+
+// ============================================================================
+// FUEL TYPES & EQUIPMENT
+// ============================================================================
+
+enum FuelUnit {
+  LITER
+  KG
+}
+
+model FuelType {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  name           String   // Petrol, Diesel, HOBC, CNG
+  code           String
+  unit           FuelUnit
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization         Organization          @relation(fields: [organizationId], references: [id])
+  
+  storageTanks         StorageTank[]
+  nozzles              Nozzle[]
+  fuelPurchases        FuelPurchase[]
+  salesTransactions    SalesTransaction[]
+  dailyDipReadings     DailyDipReading[]
+  stockLedger          StockLedger[]
+  fuelPrices           FuelPrice[]
+  nozzleDispensingLogs NozzleDispensingLog[]
+
+  @@unique([organizationId, code])
+  @@map("fuel_types")
+}
+
+model StorageTank {
+  id                     String    @id @default(uuid())
+  stationId              String    @map("station_id")
+  fuelTypeId             String    @map("fuel_type_id")
+  tankNumber             String    @map("tank_number")
+  capacityLiters         Decimal   @map("capacity_liters") @db.Decimal(18, 3)
+  minimumThresholdLiters Decimal   @map("minimum_threshold_liters") @db.Decimal(18, 3)
+  installationDate       DateTime? @map("installation_date")
+  lastCalibrationDate    DateTime? @map("last_calibration_date")
+  isActive               Boolean   @default(true) @map("is_active")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  station               Station                @relation(fields: [stationId], references: [id])
+  fuelType              FuelType               @relation(fields: [fuelTypeId], references: [id])
+  
+  nozzles               Nozzle[]
+  fuelPurchases         FuelPurchase[]
+  dailyDipReadings      DailyDipReading[]
+  stockLedger           StockLedger[]
+  calibrationPoints     TankCalibrationPoint[]
+
+  @@unique([stationId, tankNumber])
+  @@map("storage_tanks")
+}
+
+model Pump {
+  id                   String    @id @default(uuid())
+  stationId            String    @map("station_id")
+  pumpNumber           String    @map("pump_number")
+  location             String?
+  isActive             Boolean   @default(true) @map("is_active")
+  installationDate     DateTime? @map("installation_date")
+  lastMaintenanceDate  DateTime? @map("last_maintenance_date")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  station              Station               @relation(fields: [stationId], references: [id])
+  nozzles              Nozzle[]
+  nozzleDispensingLogs NozzleDispensingLog[]
+
+  @@unique([stationId, pumpNumber])
+  @@map("pumps")
+}
+
+model Nozzle {
+  id                  String    @id @default(uuid())
+  stationId           String    @map("station_id")
+  pumpId              String    @map("pump_id")
+  fuelTypeId          String    @map("fuel_type_id")
+  tankId              String    @map("tank_id")
+  nozzleNumber        String    @map("nozzle_number")
+  lastCalibrationDate DateTime? @map("last_calibration_date")
+  isActive            Boolean   @default(true) @map("is_active")
+  currentStatus       NozzleStatus @default(IDLE) @map("current_status")
+  initialReading      Decimal?  @map("initial_reading") @db.Decimal(18, 3)
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  station              Station               @relation(fields: [stationId], references: [id])
+  pump                 Pump                  @relation(fields: [pumpId], references: [id])
+  fuelType             FuelType              @relation(fields: [fuelTypeId], references: [id])
+  tank                 StorageTank           @relation(fields: [tankId], references: [id])
+  
+  salesTransactions    SalesTransaction[]
+  meterSnapshots       NozzleMeterSnapshot[]
+  pumpCalibrations     PumpCalibration[]
+  dispensingLogs       NozzleDispensingLog[]
+
+  @@unique([stationId, nozzleNumber])
+  @@map("nozzles")
+}
+
+// ============================================================================
+// NOZZLE DISPENSING LOGS (Real-time tracking)
+// ============================================================================
+
+enum NozzleStatus {
+  IDLE
+  ACTIVE
+  ERROR
+  DISCONNECTED
+}
+
+enum DispensingStatus {
+  IN_PROGRESS
+  COMPLETED
+  INCOMPLETE
+  CANCELLED
+}
+
+model NozzleDispensingLog {
+  id                    String            @id @default(uuid())
+  stationId             String            @map("station_id")
+  nozzleId              String            @map("nozzle_id")
+  pumpId                String            @map("pump_id")
+  fuelTypeId            String            @map("fuel_type_id")
+  shiftId               String?           @map("shift_id")
+  operatorId            String?           @map("operator_id")
+  startTime             DateTime          @map("start_time")
+  endTime               DateTime?         @map("end_time")
+  startMeterReading     Decimal           @map("start_meter_reading") @db.Decimal(18, 3)
+  endMeterReading       Decimal?          @map("end_meter_reading") @db.Decimal(18, 3)
+  litersDispensed       Decimal?          @map("liters_dispensed") @db.Decimal(18, 3)
+  pricePerLiter         Decimal           @map("price_per_liter") @db.Decimal(18, 4)
+  totalAmount           Decimal?          @map("total_amount") @db.Decimal(18, 4)
+  status                DispensingStatus  @default(IN_PROGRESS)
+  paymentMethod         PaymentMethod?    @map("payment_method")
+  customerReference     String?           @map("customer_reference")
+  notes                 String?
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  station   Station      @relation(fields: [stationId], references: [id])
+  nozzle    Nozzle       @relation(fields: [nozzleId], references: [id])
+  pump      Pump         @relation(fields: [pumpId], references: [id])
+  fuelType  FuelType     @relation(fields: [fuelTypeId], references: [id])
+  shift     Shift?       @relation(fields: [shiftId], references: [id])
+
+  @@index([nozzleId, startTime])
+  @@index([stationId, startTime])
+  @@index([status])
+  @@map("nozzle_dispensing_logs")
+}
+
+// ============================================================================
+// TANK CALIBRATION (Dip → Volume)
+// ============================================================================
+
+model TankCalibrationPoint {
+  id           String   @id @default(uuid())
+  stationId    String   @map("station_id")
+  tankId       String   @map("tank_id")
+  dipCm        Decimal  @map("dip_cm") @db.Decimal(18, 3)
+  volumeLiters Decimal  @map("volume_liters") @db.Decimal(18, 3)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  station Station      @relation(fields: [stationId], references: [id])
+  tank    StorageTank  @relation(fields: [tankId], references: [id])
+
+  @@unique([tankId, dipCm])
+  @@map("tank_calibration_points")
+}
+
+// ============================================================================
+// SUPPLIERS
+// ============================================================================
+
+enum SupplierType {
+  OMC
+  Distributor
+}
+
+model Supplier {
+  id             String       @id @default(uuid())
+  organizationId String       @map("organization_id")
+  name           String
+  companyType    SupplierType @map("company_type")
+  contactPerson  String?      @map("contact_person")
+  phoneNumber    String?      @map("phone_number")
+  email          String?
+  address        String?
+  ntnNumber      String?      @map("ntn_number")
+  strnNumber     String?      @map("strn_number")
+  creditDays     Int?         @map("credit_days")
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  organization  Organization   @relation(fields: [organizationId], references: [id])
+  fuelPurchases FuelPurchase[]
+
+  @@map("suppliers")
+}
+
+// ============================================================================
+// FUEL PURCHASES
+// ============================================================================
+
+enum PurchaseStatus {
+  DRAFT
+  RECEIVED
+  APPROVED
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+}
+
+model FuelPurchase {
+  id                 String        @id @default(uuid())
+  stationId          String        @map("station_id")
+  purchaseDate       DateTime      @map("purchase_date")
+  supplierId         String        @map("supplier_id")
+  tankId             String        @map("tank_id")
+  fuelTypeId         String        @map("fuel_type_id")
+  quantityOrdered    Decimal       @map("quantity_ordered") @db.Decimal(18, 3)
+  quantityReceived   Decimal       @map("quantity_received") @db.Decimal(18, 3)
+  ratePerLiter       Decimal       @map("rate_per_liter") @db.Decimal(18, 4)
+  totalAmount        Decimal       @map("total_amount") @db.Decimal(18, 4)
+  invoiceNumber      String        @map("invoice_number")
+  deliveryNoteNumber String?       @map("delivery_note_number")
+  vehicleNumber      String?       @map("vehicle_number")
+  driverName         String?       @map("driver_name")
+  driverCnic         String?       @map("driver_cnic")
+  varianceLiters     Decimal       @map("variance_liters") @db.Decimal(18, 3)
+  paymentStatus      PaymentStatus @map("payment_status")
+  paymentDueDate     DateTime?     @map("payment_due_date")
+  createdBy          String        @map("created_by")
+  approvedBy         String?       @map("approved_by")
+  status             PurchaseStatus
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  station  Station      @relation(fields: [stationId], references: [id])
+  supplier Supplier     @relation(fields: [supplierId], references: [id])
+  tank     StorageTank  @relation(fields: [tankId], references: [id])
+  fuelType FuelType     @relation(fields: [fuelTypeId], references: [id])
+
+  @@unique([stationId, invoiceNumber])
+  @@index([purchaseDate])
+  @@map("fuel_purchases")
+}
+
+// ============================================================================
+// NOZZLE METER SNAPSHOTS
+// ============================================================================
+
+enum ReadingType {
+  OPENING
+  CLOSING
+  INTERMEDIATE
+}
+
+model NozzleMeterSnapshot {
+  id           String      @id @default(uuid())
+  stationId    String      @map("station_id")
+  nozzleId     String      @map("nozzle_id")
+  shiftId      String?     @map("shift_id")
+  readingType  ReadingType @map("reading_type")
+  meterReading Decimal     @map("meter_reading") @db.Decimal(18, 3)
+  recordedAt   DateTime    @map("recorded_at")
+  recordedBy   String      @map("recorded_by")
+
+  station Station @relation(fields: [stationId], references: [id])
+  nozzle  Nozzle  @relation(fields: [nozzleId], references: [id])
+  shift   Shift?  @relation(fields: [shiftId], references: [id])
+
+  @@map("nozzle_meter_snapshots")
+}
+
+// ============================================================================
+// SALES TRANSACTIONS
+// ============================================================================
+
+enum PaymentMethod {
+  CASH
+  CARD
+  JAZZCASH
+  EASYPAISA
+  BANK
+}
+
+model SalesTransaction {
+  id                      String        @id @default(uuid())
+  stationId               String        @map("station_id")
+  transactionAt           DateTime      @map("transaction_at")
+  shiftId                 String        @map("shift_id")
+  nozzleId                String        @map("nozzle_id")
+  fuelTypeId              String        @map("fuel_type_id")
+  openingMeter            Decimal       @map("opening_meter") @db.Decimal(18, 3)
+  closingMeter            Decimal       @map("closing_meter") @db.Decimal(18, 3)
+  quantitySold            Decimal       @map("quantity_sold") @db.Decimal(18, 3)
+  priceId                 String        @map("price_id")
+  ratePerLiterSnapshot    Decimal       @map("rate_per_liter_snapshot") @db.Decimal(18, 4)
+  totalAmount             Decimal       @map("total_amount") @db.Decimal(18, 4)
+  paymentMethod           PaymentMethod @map("payment_method")
+  paymentReference        String?       @map("payment_reference")
+  operatorId              String        @map("operator_id")
+  invoiceNumber           String?       @map("invoice_number")
+  createdAt               DateTime      @default(now()) @map("created_at")
+  updatedAt               DateTime      @updatedAt @map("updated_at")
+
+  station   Station    @relation(fields: [stationId], references: [id])
+  shift     Shift      @relation(fields: [shiftId], references: [id])
+  nozzle    Nozzle     @relation(fields: [nozzleId], references: [id])
+  fuelType  FuelType   @relation(fields: [fuelTypeId], references: [id])
+  price     FuelPrice  @relation(fields: [priceId], references: [id])
+
+  @@index([transactionAt])
+  @@index([nozzleId])
+  @@map("sales_transactions")
+}
+
+// ============================================================================
+// DAILY DIP READINGS
+// ============================================================================
+
+model DailyDipReading {
+  id                      String      @id @default(uuid())
+  stationId               String      @map("station_id")
+  tankId                  String      @map("tank_id")
+  fuelTypeId              String      @map("fuel_type_id")
+  readingDate             DateTime    @map("reading_date") @db.Date
+  readingTime             DateTime    @map("reading_time")
+  readingType             ReadingType @map("reading_type")
+  dipReadingCm            Decimal     @map("dip_reading_cm") @db.Decimal(18, 3)
+  calculatedVolumeLiters  Decimal     @map("calculated_volume_liters") @db.Decimal(18, 3)
+  temperatureC            Decimal?    @map("temperature_c") @db.Decimal(5, 2)
+  waterLevelCm            Decimal?    @map("water_level_cm") @db.Decimal(18, 3)
+  recordedBy              String      @map("recorded_by")
+  notes                   String?
+  createdAt               DateTime    @default(now()) @map("created_at")
+
+  station  Station      @relation(fields: [stationId], references: [id])
+  tank     StorageTank  @relation(fields: [tankId], references: [id])
+  fuelType FuelType     @relation(fields: [fuelTypeId], references: [id])
+
+  @@index([tankId, readingDate])
+  @@map("daily_dip_readings")
+}
+
+// ============================================================================
+// STOCK LEDGER (Event-Sourced Inventory)
+// ============================================================================
+
+enum StockSourceType {
+  PURCHASE
+  SALE
+  ADJUSTMENT
+  RECONCILIATION
+  TRANSFER
+}
+
+model StockLedger {
+  id             String          @id @default(uuid())
+  stationId      String          @map("station_id")
+  tankId         String          @map("tank_id")
+  fuelTypeId     String          @map("fuel_type_id")
+  sourceType     StockSourceType @map("source_type")
+  sourceId       String          @map("source_id")
+  quantityLiters Decimal         @map("quantity_liters") @db.Decimal(18, 3) // +in, -out
+  unitPrice      Decimal?        @map("unit_price") @db.Decimal(18, 4)
+  occurredAt     DateTime        @map("occurred_at")
+  createdBy      String          @map("created_by")
+
+  station  Station      @relation(fields: [stationId], references: [id])
+  tank     StorageTank  @relation(fields: [tankId], references: [id])
+  fuelType FuelType     @relation(fields: [fuelTypeId], references: [id])
+
+  @@index([tankId, occurredAt])
+  @@index([stationId, occurredAt])
+  @@map("stock_ledger")
+}
+
+// ============================================================================
+// EXPENSES
+// ============================================================================
+
+enum ExpenseCategory {
+  SALARY
+  ELECTRICITY
+  MAINTENANCE
+  SUPPLIES
+  OTHER
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Expense {
+  id             String          @id @default(uuid())
+  stationId      String          @map("station_id")
+  expenseDate    DateTime        @map("expense_date")
+  category       ExpenseCategory
+  description    String
+  amount         Decimal         @db.Decimal(18, 4)
+  paymentMethod  PaymentMethod   @map("payment_method")
+  vendorName     String?         @map("vendor_name")
+  receiptNumber  String?         @map("receipt_number")
+  approvedBy     String?         @map("approved_by")
+  recordedBy     String          @map("recorded_by")
+  status         ExpenseStatus
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  station Station @relation(fields: [stationId], references: [id])
+
+  @@index([expenseDate])
+  @@map("expenses")
+}
+
+// ============================================================================
+// SHIFTS
+// ============================================================================
+
+enum ShiftType {
+  MORNING
+  EVENING
+  NIGHT
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+model Shift {
+  id            String       @id @default(uuid())
+  stationId     String       @map("station_id")
+  shiftDate     DateTime     @map("shift_date") @db.Date
+  shiftType     ShiftType    @map("shift_type")
+  startTime     DateTime     @map("start_time")
+  endTime       DateTime?    @map("end_time")
+  operatorId    String       @map("operator_id")
+  supervisorId  String?      @map("supervisor_id")
+  openingCash   Decimal      @map("opening_cash") @db.Decimal(18, 4)
+  closingCash   Decimal?     @map("closing_cash") @db.Decimal(18, 4)
+  expectedCash  Decimal?     @map("expected_cash") @db.Decimal(18, 4)
+  cashVariance  Decimal?     @map("cash_variance") @db.Decimal(18, 4)
+  status        ShiftStatus
+  notes         String?
+  createdAt     DateTime     @default(now()) @map("created_at")
+  closedAt      DateTime?    @map("closed_at")
+
+  station              Station               @relation(fields: [stationId], references: [id])
+  salesTransactions    SalesTransaction[]
+  nozzleMeterSnapshots NozzleMeterSnapshot[]
+  nozzleDispensingLogs NozzleDispensingLog[]
+
+  @@unique([operatorId, stationId, status], name: "one_open_shift_per_operator", map: "ux_one_open_shift")
+  @@map("shifts")
+}
+
+// ============================================================================
+// FUEL PRICES
+// ============================================================================
+
+model FuelPrice {
+  id          String   @id @default(uuid())
+  stationId   String   @map("station_id")
+  fuelTypeId  String   @map("fuel_type_id")
+  price       Decimal  @db.Decimal(18, 4)
+  effectiveAt DateTime @map("effective_at")
+  reason      String?
+  sourceRef   String?  @map("source_ref")
+  createdBy   String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  station           Station            @relation(fields: [stationId], references: [id])
+  fuelType          FuelType           @relation(fields: [fuelTypeId], references: [id])
+  salesTransactions SalesTransaction[]
+
+  @@index([fuelTypeId, stationId, effectiveAt])
+  @@map("fuel_prices")
+}
+
+// ============================================================================
+// STATION SETTINGS
+// ============================================================================
+
+model StationSettings {
+  id                          String   @id @default(uuid())
+  stationId                   String   @unique @map("station_id")
+  lowStockLiters              Decimal  @default(500) @map("low_stock_liters") @db.Decimal(18, 3)
+  variancePercentThreshold    Decimal  @default(2.00) @map("variance_percent_threshold") @db.Decimal(5, 2)
+  shiftVariancePkrThreshold   Decimal  @default(500) @map("shift_variance_pkr_threshold") @db.Decimal(18, 4)
+  businessDayStart            String   @default("00:00") @map("business_day_start") // Time as string HH:mm
+  createdAt                   DateTime @default(now()) @map("created_at")
+  updatedAt                   DateTime @updatedAt @map("updated_at")
+
+  station Station @relation(fields: [stationId], references: [id])
+
+  @@map("station_settings")
+}
+
+// ============================================================================
+// LICENSES
+// ============================================================================
+
+enum LicenseStatus {
+  ACTIVE
+  EXPIRED
+  PENDING_RENEWAL
+}
+
+model License {
+  id               String        @id @default(uuid())
+  stationId        String        @map("station_id")
+  licenseType      String        @map("license_type")
+  licenseNumber    String        @map("license_number")
+  issueDate        DateTime      @map("issue_date")
+  expiryDate       DateTime      @map("expiry_date")
+  issuingAuthority String        @map("issuing_authority")
+  renewalFee       Decimal?      @map("renewal_fee") @db.Decimal(18, 4)
+  status           LicenseStatus
+  documentFileId   String?       @map("document_file_id")
+  alertDaysBefore  Int?          @map("alert_days_before")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  station Station @relation(fields: [stationId], references: [id])
+
+  @@map("licenses")
+}
+
+// ============================================================================
+// PUMP CALIBRATION
+// ============================================================================
+
+enum CalibrationStatus {
+  PASS
+  FAIL
+}
+
+model PumpCalibration {
+  id                   String            @id @default(uuid())
+  stationId            String            @map("station_id")
+  nozzleId             String            @map("nozzle_id")
+  calibrationDate      DateTime          @map("calibration_date")
+  certificateNumber    String            @map("certificate_number")
+  calibratedBy         String            @map("calibrated_by")
+  nextCalibrationDate  DateTime          @map("next_calibration_date")
+  accuracyPercentage   Decimal           @map("accuracy_percentage") @db.Decimal(5, 2)
+  status               CalibrationStatus
+  documentFileId       String?           @map("document_file_id")
+  createdAt            DateTime          @default(now()) @map("created_at")
+
+  station Station @relation(fields: [stationId], references: [id])
+  nozzle  Nozzle  @relation(fields: [nozzleId], references: [id])
+
+  @@map("pump_calibration")
+}
+
+// ============================================================================
+// NOTIFICATIONS
+// ============================================================================
+
+enum NotificationPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model Notification {
+  id               String               @id @default(uuid())
+  stationId        String               @map("station_id")
+  userId           String?              @map("user_id")
+  notificationType String               @map("notification_type")
+  title            String
+  message          String
+  priority         NotificationPriority
+  isRead           Boolean              @default(false) @map("is_read")
+  actionUrl        String?              @map("action_url")
+  createdAt        DateTime             @default(now()) @map("created_at")
+
+  station Station @relation(fields: [stationId], references: [id])
+
+  @@map("notifications")
+}
+
+// ============================================================================
+// FILES
+// ============================================================================
+
+enum FileKind {
+  DOCUMENT
+  IMAGE
+}
+
+model File {
+  id         String   @id @default(uuid())
+  stationId  String   @map("station_id")
+  kind       FileKind
+  fileName   String   @map("file_name")
+  url        String
+  uploadedBy String   @map("uploaded_by")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  station Station @relation(fields: [stationId], references: [id])
+
+  @@map("files")
+}
